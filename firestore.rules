@@ -1,0 +1,133 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper functions ────────────────────────────────────────────────────
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return request.auth.token.role == 'admin';
+    }
+
+    function hasValidFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function notChangingField(field) {
+      return !(field in request.resource.data.diff(resource.data).changedKeys());
+    }
+
+    // ── Users ───────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow create: if isAuthenticated() && isOwner(userId)
+        && hasValidFields(['ci', 'fullName', 'phone', 'municipality', 'role'])
+        && request.resource.data.role == 'patient';
+      allow update: if isAuthenticated() && isOwner(userId)
+        && notChangingField('uid')
+        && notChangingField('ci')
+        && notChangingField('createdAt')
+        && notChangingField('role');
+      allow delete: if isAdmin();
+    }
+
+    // ── Appointments ────────────────────────────────────────────────────────
+    match /appointments/{appointmentId} {
+      allow read: if isAuthenticated()
+        && (isOwner(resource.data.patientId) || isAdmin());
+      allow create: if isAuthenticated()
+        && isOwner(request.resource.data.patientId)
+        && hasValidFields(['patientId', 'healthCenterId', 'serviceId', 'date', 'time', 'status']);
+      allow update: if isAuthenticated()
+        && isOwner(resource.data.patientId)
+        && notChangingField('patientId')
+        && notChangingField('healthCenterId')
+        && notChangingField('createdAt');
+      allow delete: if isAdmin();
+    }
+
+    // ── Health Centers (read-only for patients) ─────────────────────────────
+    match /health_centers/{centerId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ── Medical Services (read-only) ────────────────────────────────────────
+    match /medical_services/{serviceId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ── Caregivers ──────────────────────────────────────────────────────────
+    match /caregivers/{caregiverId} {
+      allow read: if isAuthenticated()
+        && (isOwner(resource.data.patientId) || isAdmin());
+      allow create: if isAuthenticated()
+        && isOwner(request.resource.data.patientId);
+      allow update: if isAuthenticated()
+        && isOwner(resource.data.patientId);
+      allow delete: if isAuthenticated()
+        && isOwner(resource.data.patientId);
+    }
+
+    // ── Voice Requests ──────────────────────────────────────────────────────
+    match /voice_requests/{requestId} {
+      allow read: if isAuthenticated()
+        && (isOwner(resource.data.patientId) || isAdmin());
+      allow create: if isAuthenticated()
+        && isOwner(request.resource.data.patientId);
+      allow update, delete: if isAdmin();
+    }
+
+    // ── Emergency Events ────────────────────────────────────────────────────
+    match /emergency_events/{eventId} {
+      allow read: if isAuthenticated()
+        && (isOwner(resource.data.patientId) || isAdmin());
+      allow create: if isAuthenticated()
+        && isOwner(request.resource.data.patientId);
+      allow update, delete: if isAdmin();
+    }
+
+    // ── Notifications ───────────────────────────────────────────────────────
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated()
+        && (isOwner(resource.data.userId) || isAdmin());
+      allow create: if isAdmin();
+      allow update: if isAuthenticated()
+        && isOwner(resource.data.userId)
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly(['read']);
+      allow delete: if isAdmin();
+    }
+
+    // ── Settings ────────────────────────────────────────────────────────────
+    match /settings/{userId} {
+      allow read, write: if isAuthenticated() && isOwner(userId);
+    }
+
+    // ── User Preferences ────────────────────────────────────────────────────
+    match /user_preferences/{userId} {
+      allow read, write: if isAuthenticated() && isOwner(userId);
+    }
+
+    // ── Audit Logs (append-only, admin read) ────────────────────────────────
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    // ── Analytics Events (append-only) ─────────────────────────────────────
+    match /analytics_events/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+  }
+}

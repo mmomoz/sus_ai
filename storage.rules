@@ -1,0 +1,51 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isValidImage() {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < 5 * 1024 * 1024; // 5 MB
+    }
+
+    function isValidQR() {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < 1 * 1024 * 1024; // 1 MB
+    }
+
+    // ── Profile photos ──────────────────────────────────────────────────────
+    match /users/{userId}/profile/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && isOwner(userId) && isValidImage();
+      allow delete: if isAuthenticated() && isOwner(userId);
+    }
+
+    // ── QR codes ────────────────────────────────────────────────────────────
+    match /users/{userId}/qr/{fileName} {
+      allow read: if isAuthenticated() && isOwner(userId);
+      allow write: if isAuthenticated() && isOwner(userId) && isValidQR();
+      allow delete: if isAuthenticated() && isOwner(userId);
+    }
+
+    // ── Health center assets (read-only) ─────────────────────────────────────
+    match /health_centers/{centerId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // ── Audit / evidence uploads ─────────────────────────────────────────────
+    match /audit/{userId}/{fileName} {
+      allow read: if request.auth.token.role == 'admin';
+      allow create: if isAuthenticated() && isOwner(userId)
+        && request.resource.size < 10 * 1024 * 1024;
+      allow update, delete: if false;
+    }
+  }
+}

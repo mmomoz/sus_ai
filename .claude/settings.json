@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter analyze *)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\sakur\\.claude\\projects\\c--Users-sakur-Desktop-proyGOOGLE-flutter-app\\memory"
+    ]
+  }
+}
